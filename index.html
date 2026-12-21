@@ -171,6 +171,7 @@
       <button type="button" data-view="market">Cargo &amp; Market</button>
       <button type="button" data-view="upgrades">Upgrades</button>
       <button type="button" data-view="terms">Game Terms</button>
+      <button type="button" data-view="account">Account</button>
       <button type="button" data-view="track">Track</button>
       <button type="button" data-view="log">Log</button>
       <button type="button" data-view="connections">Connections</button>
@@ -270,7 +271,44 @@
       <div id="log"></div>
     </section>
 
-    <section class="card panelView" data-view="connections" id="connectionsCard">
+        <section class="card panelView" data-view="account" id="accountCard">
+      <h2>Gamer Account — Sign In to Play</h2>
+      <p class="note">Playing the Excalibur Line Game takes a <b>gamer account</b>. Create your account with your own <b>Gamer ID</b> — like a PlayStation ID — and sign in with it. Your account lives on this device only; the game never sends your Gamer ID or password anywhere. The gamer account is what gives you access to play.</p>
+      <p class="note" id="acctStatus">Not signed in yet.</p>
+      <h3>Create a gamer account</h3>
+      <label for="acctNewId">Choose your Gamer ID (3–20 letters, numbers, or _ )</label>
+      <input type="text" id="acctNewId" placeholder="e.g. FortValleyRunner" autocomplete="off">
+      <label for="acctNewPw">Choose a password (8+ characters)</label>
+      <input type="password" id="acctNewPw" placeholder="Password">
+      <label for="acctNewPw2">Type the password again</label>
+      <input type="password" id="acctNewPw2" placeholder="Password again">
+      <button class="gold" id="acctCreateBtn" style="width:100%;">Create my gamer account</button>
+      <p class="note" id="acctCreateMsg"></p>
+      <h3>Sign in a player</h3>
+      <p class="note">Sign each player in with their own Gamer ID. Player 1 signs in first, then add Player 2, 3, and 4 for the bigger games.</p>
+      <label for="acctId">Gamer ID</label>
+      <input type="text" id="acctId" placeholder="Your Gamer ID" autocomplete="off">
+      <label for="acctPw">Password</label>
+      <input type="password" id="acctPw" placeholder="Your password">
+      <button class="gold" id="acctSignInBtn" style="width:100%;">Sign in this player</button>
+      <p class="note" id="acctSignInMsg"></p>
+      <h3>Players &amp; game mode</h3>
+      <div id="acctPlayers"></div>
+      <label for="acctMode">Game mode</label>
+      <select id="acctMode">
+        <option value="single">Single player — 1 player</option>
+        <option value="two">2 players — 2 players</option>
+        <option value="multi">Multiplayer — 3 to 4 players</option>
+      </select>
+      <button class="gold" id="acctStartBtn" style="width:100%;margin-top:8px;">Start playing</button>
+      <button id="acctSignOutBtn" style="width:100%;margin-top:8px;">Sign out all players</button>
+      <p class="note" id="acctPlayMsg"></p>
+      <h3>Back Office — gamer accounts on this device</h3>
+      <p class="note">For the operator (Omni-Present Solutions, Inc.). Every gamer account created on this device is recorded here — Gamer IDs and the day each account was created. Passwords are stored hashed, never in plain text, and never shown.</p>
+      <div id="acctOffice"></div>
+    </section>
+
+<section class="card panelView" data-view="connections" id="connectionsCard">
       <h2>Connections</h2>
       <p class="note">The other apps in this family:</p>
       <div class="row"><span>Excalibur Line app</span><a href="https://champlainflyer.com" target="_blank" rel="noopener">champlainflyer.com</a></div>
@@ -399,6 +437,7 @@ function paAnnounce(text){ // station-style PA: text/visual only. No horn, no so
 
 /* ---------- Travel ---------- */
 function travelTo(destId){
+  if(!requireAccount("departing")) return false;
   if(state.moving || destId===state.at) return false;
   const path = route(state.at, destId);
   if(!path) return false;
@@ -455,12 +494,14 @@ function tick(ts){
 
 /* ---------- Boarding / loading ---------- */
 function boardPax(i){
+  if(!requireAccount("boarding passengers")) return false;
   const w=state.waiting[state.at];
   if(state.paxOnboard.length>=state.paxCap){ log("Passenger car is full."); return false; }
   const p=w.pax.splice(i,1)[0]; if(!p) return false;
   state.paxOnboard.push(p); log(p.name+" boarded for "+S[p.dest].name+"."); renderAll(); return true;
 }
 function loadCargo(kind,i){
+  if(!requireAccount("loading cargo")) return false;
   if(state.cargoOnboard.length>=state.cargoCap){ log("Cargo car is full."); return false; }
   if(kind==="pkg"){
     const w=state.waiting[state.at]; const p=w.pkg.splice(i,1)[0]; if(!p) return false;
@@ -1131,9 +1172,87 @@ $("gtAcceptBtn").addEventListener("click",()=>{
 });
 paintGameTerms();
 
+/* ---------- Gamer accounts (device-local; Gamer ID sign-in) ---------- */
+const ACCT_KEY="exl_accounts_v1", SESS_KEY="exl_session_v1";
+function acctAll(){ try{ const a=JSON.parse(localStorage.getItem(ACCT_KEY)||"[]"); return Array.isArray(a)?a:[]; }catch(e){ return []; } }
+function acctSaveAll(a){ try{ localStorage.setItem(ACCT_KEY, JSON.stringify(a)); }catch(e){} }
+function acctFind(id){ const k=String(id||"").trim().toLowerCase(); return acctAll().find(a=>a.id.toLowerCase()===k)||null; }
+function acctSalt(){ const b=new Uint8Array(12); (window.crypto||{}).getRandomValues ? crypto.getRandomValues(b) : b.forEach((_,i)=>b[i]=Math.floor(Math.random()*256)); return [...b].map(x=>x.toString(16).padStart(2,"0")).join(""); }
+async function acctHash(pw, salt){
+  if(window.crypto && crypto.subtle && window.isSecureContext !== false){
+    try{ const buf=await crypto.subtle.digest("SHA-256", new TextEncoder().encode(salt+"::"+pw));
+      return {hash:[...new Uint8Array(buf)].map(x=>x.toString(16).padStart(2,"0")).join(""), kdf:"SHA-256"}; }catch(e){}
+  }
+  let h1=0x811c9dc5, h2=0x01000193; const str=salt+"::"+pw;
+  for(let r=0;r<600;r++){ for(let i=0;i<str.length;i++){ h1=Math.imul(h1^str.charCodeAt(i),0x01000193)>>>0; h2=(Math.imul(h2,31)+str.charCodeAt(i)+r)>>>0; } }
+  return {hash:h1.toString(16).padStart(8,"0")+h2.toString(16).padStart(8,"0"), kdf:"local-stretch"};
+}
+async function acctCreate(id, pw){
+  id=String(id||"").trim();
+  if(!/^[A-Za-z0-9_]{3,20}$/.test(id)) return "Gamer ID must be 3–20 letters, numbers, or underscores.";
+  if(!pw || pw.length<8) return "Password must be at least 8 characters.";
+  if(acctFind(id)) return "That Gamer ID is already taken on this device — pick another.";
+  const salt=acctSalt(); const h=await acctHash(pw, salt);
+  const all=acctAll(); all.push({id, salt, hash:h.hash, kdf:h.kdf, created:new Date().toLocaleString()});
+  acctSaveAll(all); return null;
+}
+async function acctVerify(id, pw){
+  const a=acctFind(id); if(!a) return false;
+  const h=await acctHash(pw||"", a.salt); return h.hash===a.hash;
+}
+function acctSession(){ try{ const r=JSON.parse(localStorage.getItem(SESS_KEY)||"null"); return (r && Array.isArray(r.players) && r.players.length)? r : null; }catch(e){ return null; } }
+function acctSetSession(r){ try{ if(r) localStorage.setItem(SESS_KEY, JSON.stringify(r)); else localStorage.removeItem(SESS_KEY); }catch(e){} }
+function acctLobby(){ try{ const r=JSON.parse(sessionStorage.getItem("exl_lobby_v1")||"[]"); return Array.isArray(r)?r:[]; }catch(e){ return []; } }
+function acctSetLobby(l){ try{ sessionStorage.setItem("exl_lobby_v1", JSON.stringify(l)); }catch(e){} }
+function requireAccount(what){
+  if(acctSession()) return true;
+  log("Gamer Account: sign in first — "+what+" opens after the players sign in and start the game. Opening the Account panel.");
+  showView("account"); return false;
+}
+function acctModeNeed(mode){ return mode==="single"?1 : mode==="two"?2 : 3; }
+function paintAccount(){
+  const st=$("acctStatus"); if(!st) return;
+  const ses=acctSession(), lob=acctLobby();
+  st.textContent = ses ? ("Signed in — mode: "+({single:"Single player",two:"2 players",multi:"Multiplayer"})[ses.mode]+". Players: "+ses.players.map((p,i)=>"P"+(i+1)+" "+p).join(" · "))
+    : (lob.length? ("Players signed in so far: "+lob.map((p,i)=>"P"+(i+1)+" "+p).join(" · ")+" — pick the mode and press Start playing.") : "Not signed in yet.");
+  const box=$("acctPlayers");
+  if(box){ box.innerHTML=[0,1,2,3].map(i=>'<div class="row"><span>Player '+(i+1)+'</span><span class="meta">'+(lob[i]?("<b>"+lob[i]+"</b>"):"— empty —")+'</span></div>').join(""); }
+  const off=$("acctOffice");
+  if(off){ const all=acctAll();
+    off.innerHTML = all.length ? all.map(a=>'<div class="row"><span><b>'+a.id+'</b></span><span class="meta">account created '+a.created+'</span></div>').join("")
+      : '<p class="note">No gamer accounts created on this device yet.</p>'; }
+}
+$("acctCreateBtn").addEventListener("click", async ()=>{
+  const id=$("acctNewId").value, pw=$("acctNewPw").value, pw2=$("acctNewPw2").value, msg=$("acctCreateMsg");
+  if(pw!==pw2){ msg.textContent="The two passwords don't match — try again."; return; }
+  const err=await acctCreate(id, pw);
+  msg.textContent = err || ("Account created — Gamer ID "+id.trim()+". Now sign in below as Player 1.");
+  if(!err){ $("acctNewPw").value=""; $("acctNewPw2").value=""; paintAccount(); }
+});
+$("acctSignInBtn").addEventListener("click", async ()=>{
+  const id=($("acctId").value||"").trim(), pw=$("acctPw").value, msg=$("acctSignInMsg");
+  const lob=acctLobby();
+  if(lob.length>=4){ msg.textContent="All four player slots are full."; return; }
+  if(lob.some(p=>p.toLowerCase()===id.toLowerCase())){ msg.textContent=id+" is already signed in."; return; }
+  if(!(await acctVerify(id, pw))){ msg.textContent="That Gamer ID and password don't match an account on this device."; return; }
+  lob.push(acctFind(id).id); acctSetLobby(lob); $("acctPw").value="";
+  msg.textContent=acctFind(id).id+" signed in as Player "+lob.length+"."; paintAccount();
+});
+$("acctStartBtn").addEventListener("click", ()=>{
+  const mode=$("acctMode").value, lob=acctLobby(), msg=$("acctPlayMsg"), need=acctModeNeed(mode);
+  if(lob.length<need){ msg.textContent=({single:"Single player needs 1 signed-in player.",two:"2-player mode needs 2 signed-in players — sign in one more Gamer ID.",multi:"Multiplayer needs 3 or 4 signed-in players — sign in more Gamer IDs."})[mode]; return; }
+  if(mode!=="multi" && lob.length>need){ msg.textContent="That mode takes exactly "+need+" player(s) — sign out or pick Multiplayer."; return; }
+  acctSetSession({mode, players:lob.slice(0,4), started:new Date().toLocaleString()});
+  msg.textContent="Game on — "+lob.slice(0,4).join(", ")+" in "+({single:"Single player",two:"2 players",multi:"Multiplayer"})[mode]+" mode.";
+  paintAccount(); showView("run");
+});
+$("acctSignOutBtn").addEventListener("click", ()=>{ acctSetSession(null); acctSetLobby([]); paintAccount(); $("acctPlayMsg").textContent="All players signed out. Sign in to play again."; });
+paintAccount();
+if(!acctSession()) showView("account");
+
 /* Test/debug API (used by automated verification) */
 window.GAME={ state, STATIONS, travelTo, boardPax, loadCargo, listProduct, buyProduct, shipProduct, buyUpgrade, route, gameTermsAccepted,
-  trackShipment, allShipments, fxTier:FX.tier, newTrackingCode, showView,
+  trackShipment, allShipments, fxTier:FX.tier, newTrackingCode, showView, acctAll, acctSession, acctCreate, acctVerify,
   PAY_METHODS, fetchLiveRate, checkPaymentOnChain, validBtcAddress };
 </script>
 <footer class="seo-about" style="padding:16px 20px;font-size:14px;line-height:1.55;opacity:.85"><p>Excalibur Line — The Game puts you in the cab of the magnetic hover train that rides under a single top rail: pick up passengers, deliver packages with tracking, trade in the business-to-business marketplace, and upgrade your operation across the map from Fort Valley to Las Vegas.</p><p>Created by OPS' Broker — Omni-Present Solutions, Inc., Fort Valley, Georgia.</p></footer>
