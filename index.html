@@ -143,6 +143,94 @@
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Excalibur Line \u2014 The Game", "description": "Excalibur Line \u2014 The Game is a train game about the maglev hover train: drive routes from Fort Valley, Georgia, carry passengers and packages, run a B2B cargo marketplace, and grow your line from the basic tier to the top. Play in the browser on phone or computer.", "applicationCategory": "GameApplication", "operatingSystem": "Any (web browser)", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "publisher": {"@type": "Organization", "name": "Omni-Present Solutions, Inc."}}</script>
 </head>
 <body>
+<!-- ===== Excalibur Line sign-up gate (shared block) ===== -->
+<style>
+#xlGate{position:fixed;inset:0;z-index:9999;background:#060a13;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:22px 14px}
+#xlGate .gate-card{background:#0c1526;border:1px solid #1e2c47;border-radius:16px;max-width:430px;width:100%;padding:26px 22px;color:#e9eef7;font-family:inherit}
+#xlGate h2{margin:0 0 4px;font-size:26px;color:#ffcf4d}
+#xlGate p.gate-sub{color:#9aa9c2;margin:0 0 16px;font-size:15px}
+#xlGate .gate-tabs{display:flex;gap:8px;margin-bottom:16px}
+#xlGate .gate-tabs button{flex:1;background:transparent;border:1px solid #1e2c47;color:#9aa9c2;border-radius:999px;padding:10px;font-weight:700;font-size:15px;cursor:pointer;min-height:44px}
+#xlGate .gate-tabs button[aria-selected="true"]{background:#101c33;color:#ffcf4d;border-color:#f6b41e}
+#xlGate label{display:block;font-weight:600;font-size:14.5px;margin:12px 0 5px;color:#e9eef7}
+#xlGate input,#xlGate select{width:100%;box-sizing:border-box;background:#090f1c;border:1px solid #1e2c47;border-radius:10px;color:#e9eef7;padding:12px;font-size:16px;min-height:44px}
+#xlGate .gate-go{width:100%;margin-top:18px;background:linear-gradient(145deg,#ffcf4d,#c07f0a);color:#191104;border:0;border-radius:12px;padding:14px;font-weight:800;font-size:16px;cursor:pointer;min-height:48px}
+#xlGate .gate-msg{color:#ffb3b3;font-size:14.5px;min-height:20px;margin:10px 0 0}
+#xlGate .gate-fine{color:#6d7d99;font-size:13px;margin-top:12px}
+body.xl-locked{overflow:hidden}
+</style>
+<div id="xlGate" role="dialog" aria-modal="true" aria-label="Sign in or create your free account">
+<div class="gate-card">
+<h2>Excalibur Line</h2>
+<p class="gate-sub">A free account is required to use the app. Sign up free, or sign in if you already have an account.</p>
+<div class="gate-tabs">
+<button type="button" id="xlTabUp" aria-selected="true">Sign Up</button>
+<button type="button" id="xlTabIn" aria-selected="false">Sign In</button>
+</div>
+<form id="xlUpForm" autocomplete="off">
+<label for="xlUpName">Full name</label>
+<input type="text" id="xlUpName" placeholder="Your name" required />
+<label for="xlUpEmail">Email</label>
+<input type="email" id="xlUpEmail" placeholder="you@example.com" required />
+<label for="xlUpPass">Password</label>
+<input type="password" id="xlUpPass" placeholder="8+ characters" required minlength="8" />
+<label for="xlUpPlan">Plan</label>
+<select id="xlUpPlan">
+<option value="Free Member">Free Member — Free</option>
+<option value="App Access">App Access — $1.99</option>
+</select>
+<button class="gate-go" type="submit">Create My Account</button>
+<p class="gate-msg" id="xlUpMsg" aria-live="polite"></p>
+<p class="gate-fine">Your account is stored on this device only. The $1.99 App Access plan is the app access plan shown in this app; no payment is taken on this page.</p>
+</form>
+<form id="xlInForm" autocomplete="off" hidden>
+<label for="xlInEmail">Email</label>
+<input type="email" id="xlInEmail" placeholder="you@example.com" required />
+<label for="xlInPass">Password</label>
+<input type="password" id="xlInPass" placeholder="Your password" required />
+<button class="gate-go" type="submit">Sign In</button>
+<p class="gate-msg" id="xlInMsg" aria-live="polite"></p>
+</form>
+</div>
+</div>
+<script>
+(function(){
+var AK="xl_member_account", SK="xl_member_session";
+function acct(){ try{ return JSON.parse(localStorage.getItem(AK)||"null"); }catch(e){ return null; } }
+function signedIn(){ try{ return localStorage.getItem(SK)==="1" && !!acct(); }catch(e){ return false; } }
+var gate=document.getElementById("xlGate");
+function openApp(){ if(gate){ gate.style.display="none"; } document.body.classList.remove("xl-locked"); }
+if(signedIn()){ openApp(); } else { document.body.classList.add("xl-locked"); }
+var tabUp=document.getElementById("xlTabUp"), tabIn=document.getElementById("xlTabIn");
+var upForm=document.getElementById("xlUpForm"), inForm=document.getElementById("xlInForm");
+function showTab(up){ tabUp.setAttribute("aria-selected", up?"true":"false"); tabIn.setAttribute("aria-selected", up?"false":"true"); upForm.hidden=!up; inForm.hidden=up; }
+if(tabUp){ tabUp.addEventListener("click", function(){ showTab(true); }); }
+if(tabIn){ tabIn.addEventListener("click", function(){ showTab(false); }); }
+if(upForm){ upForm.addEventListener("submit", function(ev){
+ev.preventDefault();
+var a={ name:document.getElementById("xlUpName").value.trim(),
+email:document.getElementById("xlUpEmail").value.trim(),
+pass:document.getElementById("xlUpPass").value,
+plan:document.getElementById("xlUpPlan").value };
+if(!a.name || !a.email || a.pass.length<8){ document.getElementById("xlUpMsg").textContent="Please fill in your name, email, and a password of 8+ characters."; return; }
+try{ localStorage.setItem(AK, JSON.stringify(a)); localStorage.setItem(SK,"1"); }catch(e){}
+openApp();
+}); }
+if(inForm){ inForm.addEventListener("submit", function(ev){
+ev.preventDefault();
+var a=acct(), em=document.getElementById("xlInEmail").value.trim(), pw=document.getElementById("xlInPass").value;
+if(!a){ document.getElementById("xlInMsg").textContent="No account found on this device yet — sign up first."; showTab(true); return; }
+if(a.email.toLowerCase()===em.toLowerCase() && a.pass===pw){ try{ localStorage.setItem(SK,"1"); }catch(e){} openApp(); }
+else { document.getElementById("xlInMsg").textContent="Email or password does not match the account on this device."; }
+}); }
+document.addEventListener("DOMContentLoaded", function(){
+document.querySelectorAll(".xl-signout").forEach(function(el){
+el.addEventListener("click", function(ev){ ev.preventDefault(); try{ localStorage.removeItem(SK); }catch(e){} window.location.href="index.html"; });
+});
+});
+})();
+</script>
+<!-- ===== /sign-up gate ===== -->
 <canvas id="fxCanvas" aria-hidden="true"></canvas>
 <header>
   <h1>EXCALIBUR LINE — THE GAME</h1>
